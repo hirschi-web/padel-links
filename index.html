@@ -18,10 +18,10 @@ document.getElementById('form').onsubmit = async event => {
   try {
     const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
     const key = await crypto.subtle.deriveKey(
-      {name: 'PBKDF2', salt: decode('G/V6YKEvcgqA56/EOYsGbQ=='), iterations: 310000, hash: 'SHA-256'},
+      {name: 'PBKDF2', salt: decode('fS8SptU6zbAbSDSN0EQscQ=='), iterations: 310000, hash: 'SHA-256'},
       material, {name: 'AES-GCM', length: 256}, false, ['decrypt']
     );
-    const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: decode('xCDXZ5bLGDUXajMd')}, key, decode('NFZDPqJA8lqc1uwo2xAyYDI4NtS+OlJxZxB0Xpq8FlyEhfuTbZFSRnk07I8Tj4XMcF7flEH2I6xD1xs7XrywvssfgIWGTbgPiuPn2Mhleyw='));
+    const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: decode('q29mNEzOh/qxlKV2')}, key, decode('pTxHuCodWR9nQ/g4ob9IievXKJQUOt7jgRNuiN8O7O1ebLii8uKm2ZdB0hwF3W01Wv46UIEV8g8omsPZL8K8pEmJDEyIlifozsl3DZM5MMg='));
     if (dialog.open) location.href = document.getElementById('live').href + '#key=' + new TextDecoder().decode(plain);
   } catch {
     error.textContent = 'Falsches Passwort.';
