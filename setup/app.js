@@ -34,6 +34,7 @@ function login(){
  })
 }
 async function start(){
+ if(query.has('match'))return guest(query.get('match'))
  if(query.has('live'))return watch(query.get('live'))
  let response=await client.auth.getSession()
  if(!response.data?.user||response.data.user.isAnonymous)return login()
@@ -82,7 +83,7 @@ const clock=m=>[Math.floor(m/60),m%60].map(x=>String(x).padStart(2,'0')).join(':
 const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3))
 function form(prev){
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Vienna'}).format(new Date())
- show('<h1>Neues Turnier</h1><p>Americano · wechselnde Partner</p><form><div class="split"><div><div class="grid">'+field('date','Datum','date',prev?.date||today,'min="2020-01-01" max="2100-12-31"')+field('time','Beginn','time',prev?.time||'11:00')+field('n','Spieler','number',prev?.names.length||6,'min="4" max="24"')+field('c','Plätze','number',prev?.courts.length||1,'min="1" max="6"')+field('dur','Dauer (Min.)','number',prev?.duration||180,'min="60" max="360"')+field('target','Spielzeit je Runde (Min.)','number',prev?.slot||20,'min="10" max="40"')+'</div><div id="courts" class="grid"></div><h2>Vorschläge</h2><div id="options"></div></div><div><h2>Spieler</h2><div class="grid" id="names"></div><p></p><details><summary>Namensliste einfügen</summary><p>Vier oder mehr Zeilen aus WhatsApp kopieren oder Namen mit Komma trennen.</p><input id="paste" placeholder="Namen hier einfügen" aria-label="Namensliste"></details><button class="wide go" id="preview">Spielplan prüfen →</button><p></p><small>Vor dem Speichern siehst du die Verteilung von Pausen, Partnern und Gegnern. Im Live-Link werden die eingegebenen Namen sichtbar.</small></div></div></form>'+(admin?'<p></p><a href="https://hirschi-web.github.io/padel/setup.html">Erweitertes Setup · Gruppen und K.O.</a>':''),'new')
+ show('<h1>Neues Turnier</h1><p>Americano · wechselnde Partner</p><form><div class="split"><div><div class="grid">'+field('date','Datum','date',prev?.date||today,'min="2020-01-01" max="2100-12-31"')+field('time','Beginn','time',prev?.time||'11:00')+field('n','Spieler','number',prev?.names.length||6,'min="4" max="24"')+field('c','Plätze','number',prev?.courts.length||1,'min="1" max="6"')+field('dur','Dauer (Min.)','number',prev?.duration||180,'min="60" max="360"')+field('target','Spielzeit je Runde (Min.)','number',prev?.slot||20,'min="10" max="40"')+'</div><div id="courts" class="grid"></div><h2>Vorschläge</h2><div id="options"></div></div><div><h2>Spieler</h2><div class="grid" id="names"></div><p></p><details><summary>Namensliste einfügen</summary><p>Vier oder mehr Zeilen aus WhatsApp kopieren oder Namen mit Komma trennen.</p><input id="paste" placeholder="Namen hier einfügen" aria-label="Namensliste"></details><button class="wide go" id="preview">Spielplan prüfen →</button><p></p><small>Vor dem Speichern siehst du die Verteilung von Pausen, Partnern und Gegnern. Der öffentliche Link enthält den Vornamen des Veranstalters und das Datum. Im Spielplan sind die eingegebenen Namen sichtbar.</small></div></div></form>'+(admin?'<p></p><a href="https://hirschi-web.github.io/padel/setup.html">Erweitertes Setup · Gruppen und K.O.</a>':''),'new')
  let names=prev?.names.slice()||[],courts=prev?.courts.slice()||['3','1','2','4','5','6']
  function draw(){
  all('#names input').forEach((el,i)=>names[i]=el.value)
@@ -153,10 +154,16 @@ async function share(url){
 }
 async function openEvent(id){
  let token=screen,e=await rpc('open',{id});if(screen!==token)return
- let p=e.plan,url=base+'?live='+id
- show(heading(p)+'<div class="actions">'+btn('share','Live-Link teilen','go')+'<a class="btn" href="'+esc(url)+'">Live-Ansicht</a>'+btn('copy','Duplizieren')+'</div>'+(admin?'<details><summary>Startseite verwalten</summary><p>Nur für den Administrator · der bisherige Direktlink bleibt gültig.</p>'+btn('feature','Als aktuelles Turnier festlegen')+'</details>':'')+'<div id="ranking">'+ranking(p,e.scores)+'</div><details><summary>Verteilung prüfen</summary>'+audit(p)+'</details><h2>Ergebnisse</h2>'+schedule(p,e.scores,true),'events')
+ const link=await access(id,false);if(token!==screen)return
+ let p=e.plan,url=link.route?location.origin+'/'+link.route:base+'?live='+id
+ show(heading(p)+'<div class="actions">'+btn('share','Live-Link teilen','go')+'<a class="btn" href="'+esc(url)+'">Live-Ansicht</a>'+btn('copy','Duplizieren')+'</div>'+ (link.route?'<div class="item" id="manage"></div>':'')+(admin?'<details><summary>Startseite verwalten</summary><p>Nur für den Administrator · der bisherige Direktlink bleibt gültig.</p>'+btn('feature','Als aktuelles Turnier festlegen')+'</details>':'')+'<div id="ranking">'+ranking(p,e.scores)+'</div><details><summary>Verteilung prüfen</summary>'+audit(p)+'</details><h2>Ergebnisse</h2>'+schedule(p,e.scores,true),'events')
+ if(link.route)manage(id,link,url)
  click('#share',()=>share(url));click('#copy',()=>form({...p,date:null}))
  if(admin)click('#feature',async()=>{if(confirm('Auf padel-hirsch.at und unter /live/ als aktuelles Turnier anzeigen?')){await rpc('feature',{id});notice('Veröffentlicht · https://padel-hirsch.at/live/')}})
+ bindScores(e,change=>rpc('score',{id,...change}))
+}
+function bindScores(e,save){
+ let p=e.plan
  all('.score').forEach((row,index)=>{
  let button=row.querySelector('button')
  click('#'+button.id,async()=>{
@@ -164,7 +171,7 @@ async function openEvent(id){
  if(fields.some(f=>!f.validity.valid)||v.filter(Boolean).length===1)fail('Bitte beide Ergebnisse von 0 bis 99 eingeben.')
  let score=v[0]?v.map(Number):null,previous=e.scores[index]??null
  if(!score&&(!previous||!confirm('Ergebnis entfernen?')))return
- let updated=await rpc('score',{id,index,score,previous});e.scores[index]=updated.scores[index]??null
+ let updated=await save({index,score,previous});e.scores[index]=updated.scores[index]??null
  if(row.isConnected){$('#ranking').innerHTML=ranking(p,e.scores);button.textContent='Gespeichert ✓'}
  })
  row.oninput=()=>button.textContent='Speichern'
@@ -182,5 +189,53 @@ async function watch(id){
  click('#share',()=>share(base+'?live='+id));window.scrollTo(0,y)
  }
  await load();timer=setInterval(()=>{if(!document.hidden)load().catch(()=>notice('Verbindung unterbrochen. Neuer Versuch folgt.'))},20000)
+}
+async function access(id,renew){
+ const {data,error}=await client.rpc('ph_share',{eid:id,renew})
+ if(error||!data)throw Error()
+ return data
+}
+function manage(id,link,url){
+ const el=$('#manage')
+ const expiry=new Date(link.expires).toLocaleString('de-AT',{timeZone:'Europe/Vienna',dateStyle:'short',timeStyle:'short'})
+ el.innerHTML='<h3>Links für Gäste</h3><p>'+esc(url)+'</p>'+(link.code?'<div class="actions">'+btn('scoreShare','Score-Link teilen')+btn('renew','Score-Link erneuern')+'</div><small>Wer diesen Link hat, kann bis '+esc(expiry)+' Uhr (Wien) Ergebnisse eintragen und korrigieren. Nur an ausgewählte Gäste senden.</small>':'<p>Score-Link abgelaufen. Die Live-Ansicht bleibt erhalten.</p>')
+ if(!link.code)return
+ click('#scoreShare',()=>share(url+'/#'+link.code))
+ click('#renew',async()=>{
+ if(!confirm('Bisherigen Score-Link sofort ungültig machen? Der Live-Link bleibt gleich.'))return
+ let updated=await access(id,true)
+ if(el.isConnected){manage(id,updated,url);notice('Neuer Score-Link erstellt. Bitte erneut teilen.')}
+ })
+}
+async function guest(slug){
+ if(!/^[a-z0-9]{2,24}[/][0-9]{6}(-[0-9]+)?$/.test(slug))return show('<h1>Ungültiger Link</h1>')
+ const url=location.origin+'/'+slug,code=location.hash.slice(1)
+ history.replaceState(null,'',url+(code?'/#'+encodeURIComponent(code):''))
+ window.onhashchange=()=>location.reload()
+ async function read(change=null){
+ const {data,error}=await client.rpc('ph_match',{slug,code,change})
+ if(error||!data)fail('Verbindung fehlgeschlagen. Bitte neu laden.')
+ if(data.missing)fail('Turnier nicht gefunden. Bitte den Link prüfen.')
+ return data
+ }
+ let e=await read(),p=e.plan
+ function render(){
+ show(heading(p)+(code?(e.allowed?'<p class="ok">Score-Zugang · Ergebnisse bearbeiten</p>':'<p class="warn">Score-Link ungültig, abgelaufen oder kurz gesperrt. Bitte nach einer Minute erneut versuchen oder einen neuen Link anfordern.</p>'):'')+btn('share','Live-Link teilen','go')+'<div id="ranking">'+ranking(p,e.scores)+'</div><h2>Spielplan</h2>'+schedule(p,e.scores,e.allowed===true))
+ click('#share',()=>share(url))
+ if(e.allowed)bindScores(e,async change=>{
+ const updated=await read(change)
+ if(!updated.allowed){e=updated;render();fail('Score-Zugang nicht mehr gültig.')}
+ if(updated.conflict)fail('Ergebnis inzwischen geändert. Bitte neu laden.')
+ return updated
+ })
+ }
+ render()
+ if(!code)timer=setInterval(async()=>{
+ if(document.hidden)return
+ try{let fresh=await read();notice();if(JSON.stringify(fresh.scores)!==JSON.stringify(e.scores)){
+ const y=scrollY;e=fresh;main.querySelector('#ranking').innerHTML=ranking(p,e.scores)
+ all('section.item').forEach(el=>el.remove());main.insertAdjacentHTML('beforeend',schedule(p,e.scores));window.scrollTo(0,y)
+ }}catch{notice('Verbindung unterbrochen. Neuer Versuch folgt.')}
+ },20000)
 }
 safe(start)()
