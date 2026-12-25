@@ -1,11 +1,20 @@
 import {createClient} from '/setup/neon.mjs'
 const shortcut=location.pathname.startsWith('/live/')
-const legacy='https://hirschi-web.github.io/padel/live.html?id=261226'
+
 async function current(){
  const client=createClient({auth:{url:'https://ep-rough-fog-awwpb54i.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth',allowAnonymous:true},dataApi:{url:'https://ep-rough-fog-awwpb54i.apirest.c-12.us-east-1.aws.neon.tech/neondb/rest/v1'}})
  const {data,error}=await client.rpc('ph_current')
  if(error)throw error
- if(!data){if(shortcut)location.replace(legacy);return}
+ if(!data){
+   if(!shortcut)return
+   const response=await fetch('/',{cache:'no-store'})
+   if(!response.ok)throw Error()
+   const home=new DOMParser().parseFromString(await response.text(),'text/html')
+   const url=new URL(home.querySelector('#live').getAttribute('href'))
+   if(url.origin!=='https://hirschi-web.github.io'||url.pathname!=='/padel/live.html'||!url.searchParams.get('id'))throw Error()
+   location.replace('https://hirschi-web.github.io/padel/live.html?id='+encodeURIComponent(url.searchParams.get('id')))
+   return
+ }
  if(!/^[a-f0-9-]{36}$/.test(data.id))throw Error()
  let url='/setup/?live='+data.id
  if(shortcut){location.replace(url);return}
