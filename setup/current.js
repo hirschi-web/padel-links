@@ -16,7 +16,7 @@ async function current(){
    return
  }
  if(!/^[a-f0-9-]{36}$/.test(data.id))throw Error()
- let url='/setup/?live='+data.id
+ let url=data.route?'/'+data.route:'/setup/?live='+data.id
  if(shortcut){location.replace(url);return}
  const link=document.querySelector('#live'),edit=document.querySelector('#edit')
  link.href=url
